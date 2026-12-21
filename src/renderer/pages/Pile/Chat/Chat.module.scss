@@ -99,6 +99,12 @@ input {
   padding: 0 85px;
   z-index: 1000;
 
+  // Windows draws the minimize/maximize/close controls over the top-right
+  // corner of the frameless window. Keep the Chat actions clear of them.
+  &.winHeader {
+    padding-right: 150px;
+  }
+
   background: linear-gradient(
     180deg,
     var(--bg-secondary) 0%,

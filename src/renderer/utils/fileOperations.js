@@ -25,15 +25,13 @@ const getDirectoryPath = (filePath) => {
   return directoryPath;
 };
 
-const getFormattedTimestamp = () => {
-  const currentDate = new Date();
-
-  const year = String(currentDate.getFullYear()).slice(-2);
-  const month = String(currentDate.getMonth() + 1).padStart(2, '0');
-  const day = String(currentDate.getDate()).padStart(2, '0');
-  const hours = String(currentDate.getHours()).padStart(2, '0');
-  const minutes = String(currentDate.getMinutes()).padStart(2, '0');
-  const seconds = String(currentDate.getSeconds()).padStart(2, '0');
+const getFormattedTimestamp = (date = new Date()) => {
+  const year = String(date.getFullYear()).slice(-2);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
 
   const fileName = `${year}${month}${day}-${hours}${minutes}${seconds}.md`;
 
@@ -41,13 +39,30 @@ const getFormattedTimestamp = () => {
 };
 
 const getFilePathForNewPost = (basePath, timestamp = new Date()) => {
-  const date = new Date();
+  const date = new Date(timestamp);
   const month = date.toLocaleString('default', { month: 'short' });
   const year = date.getFullYear().toString();
-  const fileName = getFormattedTimestamp();
+  const fileName = getFormattedTimestamp(date);
   const path = window.electron.joinPath(basePath, year, month, fileName);
 
   return path;
+};
+
+// Only move the calendar day; keep the time of day you actually wrote it,
+// so YYMMDD-HHMMSS.md stays unique when backfilling several entries.
+const getWritingDateAsDate = (isoDate) => {
+  if (!isoDate) return null;
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const now = new Date();
+  return new Date(
+    year,
+    month - 1,
+    day,
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    now.getMilliseconds()
+  );
 };
 
 const createDirectory = (directoryPath) => {
@@ -98,5 +113,6 @@ export {
   getFiles,
   getDirectoryPath,
   getFilePathForNewPost,
+  getWritingDateAsDate,
   generateMarkdown,
 };

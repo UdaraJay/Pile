@@ -10,7 +10,10 @@ import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
 import { DiscIcon, PhotoIcon, TrashIcon, TagIcon } from 'renderer/icons';
 import { motion, AnimatePresence } from 'framer-motion';
-import { postFormat } from 'renderer/utils/fileOperations';
+import {
+  postFormat,
+  getWritingDateAsDate,
+} from 'renderer/utils/fileOperations';
 import { useParams } from 'react-router-dom';
 import TagButton from './TagButton';
 import TagList from './TagList';
@@ -47,6 +50,8 @@ const Editor = memo(
     setEditable = () => {},
     reloadParentPost,
     searchTerm = null,
+    writingDate = null,
+    focusSignal = 0,
   }) => {
     const {
       post,
@@ -193,7 +198,7 @@ const Editor = memo(
     }, [editor, isAI]);
 
     const handleSubmit = useCallback(async () => {
-      await savePost();
+      await savePost(undefined, getWritingDateAsDate(writingDate));
       if (isNew) {
         resetPost();
         closeReply();
@@ -202,7 +207,14 @@ const Editor = memo(
 
       closeReply();
       setEditable(false);
-    }, [editor, isNew, post]);
+    }, [editor, isNew, post, writingDate, savePost]);
+
+    // Jump back to the "at this moment" editor when a date is picked in the
+    // timeline, without disturbing the editor of an existing entry.
+    useEffect(() => {
+      if (!focusSignal || !editor || !isNew) return;
+      editor.commands.focus();
+    }, [focusSignal, editor, isNew]);
 
     // Listen for the 'submit' event and call handleSubmit when it's triggered
     useEffect(() => {

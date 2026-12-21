@@ -65,6 +65,7 @@ const Editor = memo(
     const { addNotification, removeNotification } = useToastsContext();
 
     const isNew = !postPath;
+    const replyCount = post?.data?.replies?.length || 0;
 
     const EnterSubmitExtension = Extension.create({
       name: 'EnterSubmitExtension',
@@ -379,7 +380,13 @@ const Editor = memo(
                   className={styles.deleteButton}
                   onClick={handleOnDelete}
                 >
-                  {deleteStep == 0 ? 'Delete' : 'Click again to confirm'}
+                  {deleteStep == 0
+                    ? 'Delete'
+                    : replyCount > 0
+                    ? `Click again (deletes ${replyCount} ${
+                        replyCount === 1 ? 'reply' : 'replies'
+                      })`
+                    : 'Click again to confirm'}
                 </button>
               )}
               <button

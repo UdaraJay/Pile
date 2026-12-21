@@ -30,24 +30,19 @@ export function convertHTMLToPlainText(html: string) {
   return html;
 }
 
-export async function walk(dir: string, root = true) {
+export async function walk(dir: string, depth = 0) {
   let files = await readdir(dir);
   files = await Promise.all(
     files.map(async (file: any) => {
       const filePath = path.join(dir, file);
       const stats = await stat(filePath);
       if (stats.isDirectory()) {
-        //Validate by YEAR/MMM:2024/Nov folder structure
-        if (
-          !root &&
-          !(
-            /^\d{4}$/.test(file) ||
-            /^[Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec]{3}$/.test(file)
-          )
-        ) {
-          return null;
-        }
-        return walk(filePath, false);
+        // Entries live under year/month directories. Month names are
+        // locale-dependent ("12月", "Sept", "Sep"), so don't validate them.
+        // Stop at the month level so attachment folders (e.g. media) are
+        // not scanned.
+        if (depth >= 2) return null;
+        return walk(filePath, depth + 1);
       } else if (stats.isFile() && filePath.endsWith('.md')) {
         return filePath;
       }

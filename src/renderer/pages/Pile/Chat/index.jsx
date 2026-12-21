@@ -9,9 +9,8 @@ import {
   FlameIcon,
   ChatIcon,
 } from 'renderer/icons';
-import { useEffect, useState, useMemo } from 'react';
+import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { useAIContext } from 'renderer/context/AIContext';
 import {
   availableThemes,
   usePilesContext,
@@ -28,7 +27,6 @@ import Blobs from './Blobs';
 import useChat from 'renderer/hooks/useChat';
 
 export default function Chat() {
-  const { validKey } = useAIContext();
   const { currentTheme, setTheme } = usePilesContext();
   const { getAIResponse, addMessage, resetMessages } = useChat();
   const [container, setContainer] = useState(null);
@@ -36,16 +34,6 @@ export default function Chat() {
   const [text, setText] = useState('');
   const [querying, setQuerying] = useState(false);
   const [history, setHistory] = useState([]);
-  const [aiApiKeyValid, setAiApiKeyValid] = useState(false);
-
-  // Check if the AI API key is valid
-  useEffect(() => {
-    const checkApiKeyValid = async () => {
-      const valid = await validKey();
-      setAiApiKeyValid(valid);
-    };
-    checkApiKeyValid();
-  }, [validKey]);
 
   const onChangeText = (e) => {
     setText(e.target.value);
@@ -94,19 +82,15 @@ export default function Chat() {
     return history.map((text) => <div className={styles.text}>{text}</div>);
   };
 
-  const osStyles = useMemo(
-    () => (window.electron.isMac ? styles.mac : styles.win),
-    []
-  );
+  const headerClassName = window.electron.isMac
+    ? styles.header
+    : `${styles.header} ${styles.winHeader}`;
 
   return (
     <>
       <Dialog.Root>
         <Dialog.Trigger asChild>
-          <div
-            className={`${styles.iconHolder} ${!aiApiKeyValid ? styles.disabled : ''}`}
-            onClick={!aiApiKeyValid ? (e) => e.preventDefault() : undefined} // Prevent click if no AI api key is set
-          >
+          <div className={styles.iconHolder}>
             <ChatIcon className={styles.chatIcon} />
           </div>
         </Dialog.Trigger>
@@ -115,7 +99,7 @@ export default function Chat() {
           <Dialog.Content className={styles.DialogContent}>
             <div className={styles.scroller}>
               <AnimatePresence>
-                <div className={styles.header}>
+                <div className={headerClassName}>
                   <div className={styles.wrapper}>
                     <Blobs show={querying} />
                     <Dialog.Title className={styles.DialogTitle}>
@@ -131,7 +115,7 @@ export default function Chat() {
                       </div>
                       <Dialog.Close asChild>
                         <button
-                          className={`${styles.close} ${osStyles}`}
+                          className={styles.close}
                           aria-label="Close Chat"
                         >
                           <CrossIcon />

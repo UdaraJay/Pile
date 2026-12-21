@@ -134,8 +134,15 @@ const Post = memo(({ postPath, searchTerm = null, repliesCount = 0 }) => {
           <div className={styles.header}>
             <div className={styles.title}>{post.name}</div>
             <div className={styles.meta}>
-              <button className={styles.time} onClick={toggleEditable}>
+              <button
+                type="button"
+                className={styles.time}
+                title="Edit entry"
+                aria-label="Edit entry"
+                onClick={toggleEditable}
+              >
                 {created.toRelative()}
+                <EditIcon className={styles.editIcon} />
               </button>
             </div>
           </div>

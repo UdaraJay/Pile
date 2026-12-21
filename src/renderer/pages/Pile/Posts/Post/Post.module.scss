@@ -136,6 +136,9 @@
       .time {
         position: relative;
         z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
         color: var(--secondary);
         font-size: 0.9em;
         padding: 3px 5px;
@@ -143,6 +146,16 @@
         border-radius: 6px;
         user-select: none;
         margin: 0 -5px;
+
+        .editIcon {
+          width: 12px;
+          height: 12px;
+          opacity: 0.6;
+        }
+
+        &:hover .editIcon {
+          opacity: 1;
+        }
 
         &:hover {
           cursor: pointer;

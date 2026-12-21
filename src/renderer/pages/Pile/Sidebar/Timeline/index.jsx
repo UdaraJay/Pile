@@ -1,20 +1,27 @@
-import { useParams } from 'react-router-dom';
-import styles from './Timeline.module.scss';
-import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Placeholder from '@tiptap/extension-placeholder';
 import {
   useEffect,
-  useStatem,
   useRef,
   useState,
   memo,
   useMemo,
   useCallback,
 } from 'react';
-import { DateTime } from 'luxon';
-import { useTimelineContext } from 'renderer/context/TimelineContext';
+import styles from './Timeline.module.scss';
+import {
+  useTimelineContext,
+  toLocalDateKey,
+} from 'renderer/context/TimelineContext';
 import { useIndexContext } from 'renderer/context/IndexContext';
+import { PlusIcon } from 'renderer/icons';
+import { buildWeeks, MIN_TIMELINE_YEAR } from './weeks';
+
+const INITIAL_WEEKS = 12;
+const WEEKS_PER_BATCH = 12;
+const WEEKS_PADDING = 6; // breathing room past the oldest entry (~original 40 days)
+// Defensive ceiling so Date never has to render an absurd year.
+const MAX_WEEKS = Math.ceil(
+  (new Date().getFullYear() - MIN_TIMELINE_YEAR + 1) * 52.18
+);
 
 function isToday(date) {
   const today = new Date();
@@ -25,27 +32,6 @@ function isToday(date) {
     date.getFullYear() === today.getFullYear()
   );
 }
-
-const countEntriesByDate = (map, targetDate) => {
-  let count = 0;
-  const targetDateString = targetDate.toISOString().substring(0, 10);
-  for (const [key, value] of map.entries()) {
-    try {
-      const createdAtDate = new Date(value.createdAt);
-      const localDateString = new Date(
-        createdAtDate.getFullYear(),
-        createdAtDate.getMonth(),
-        createdAtDate.getDate()
-      )
-        .toISOString()
-        .substring(0, 10);
-      if (localDateString === targetDateString) {
-        count++;
-      }
-    } catch (error) {}
-  }
-  return count;
-};
 
 const renderCount = (count) => {
   const maxDots = Math.min(count, 48);
@@ -58,101 +44,155 @@ const renderCount = (count) => {
   );
 };
 
-const DayComponent = memo(({ date, scrollToDate }) => {
-  const { index } = useIndexContext();
-  const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const dayName = dayNames[date.getDay()];
-  const dayNumber = date.getDate();
-  const count = countEntriesByDate(index, date);
+const DayComponent = memo(
+  ({ date, count, hasParent, scrollToDate, selectWritingDate }) => {
+    const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const dayName = dayNames[date.getDay()];
+    const dayNumber = date.getDate();
 
-  return (
-    <div
-      onClick={() => {
-        scrollToDate(date);
-      }}
-      className={`${styles.day} ${isToday(date) && styles.today} ${
-        dayName == 'S' && styles.monday
-      }`}
-    >
-      {renderCount(count)}
-      <div className={styles.dayLine}></div>
-      <div className={styles.dayName}>{dayName}</div>
-      <div className={styles.dayNumber}>{dayNumber}</div>
-    </div>
-  );
-});
-
-const WeekComponent = memo(({ startDate, endDate, scrollToDate }) => {
-  const weekOfMonth = Math.floor(startDate.getDate() / 7) + 1;
-  const monthNames = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  const monthName = monthNames[startDate.getMonth()];
-  const year = startDate.getFullYear();
-  let days = [];
-  for (
-    let date = new Date(startDate);
-    date <= endDate;
-    date.setDate(date.getDate() + 1)
-  ) {
-    days.push(
-      <DayComponent
-        key={date.toString()}
-        date={new Date(date)}
-        scrollToDate={scrollToDate}
-      />
+    return (
+      <div
+        onClick={() => {
+          // Clicking a day with entries keeps the original navigation
+          // behaviour (jump to that day's entry). Empty days have nothing
+          // to jump to, so they become the writing target instead.
+          if (hasParent) scrollToDate(date);
+          else selectWritingDate(date);
+        }}
+        title={hasParent ? 'View entries for this day' : 'Write for this day'}
+        className={`${styles.day} ${isToday(date) && styles.today} ${
+          dayName == 'S' && styles.monday
+        }`}
+      >
+        {hasParent && (
+          <button
+            type="button"
+            className={styles.writeButton}
+            title="Write a new entry for this day"
+            aria-label="Write a new entry for this day"
+            onClick={(event) => {
+              event.stopPropagation();
+              selectWritingDate(date);
+            }}
+          >
+            <PlusIcon className={styles.writeIcon} />
+          </button>
+        )}
+        {renderCount(count)}
+        <div className={styles.dayLine}></div>
+        <div className={styles.dayName}>{dayName}</div>
+        <div className={styles.dayNumber}>{dayNumber}</div>
+      </div>
     );
   }
+);
 
-  const weekOfMonthText = () => {
-    switch (weekOfMonth) {
-      case 1:
-        return '1st week';
-        break;
-      case 2:
-        return '2nd week';
-        break;
-      case 3:
-        return '3rd week';
-        break;
-      case 4:
-        return '4th week';
-        break;
-      default:
-        return '';
+const WeekComponent = memo(
+  ({
+    startDate,
+    endDate,
+    countsByDate,
+    parentDates,
+    scrollToDate,
+    selectWritingDate,
+  }) => {
+    const weekOfMonth = Math.floor(startDate.getDate() / 7) + 1;
+    const monthNames = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    const monthName = monthNames[startDate.getMonth()];
+    const year = startDate.getFullYear();
+    let days = [];
+    for (
+      let date = new Date(startDate);
+      date <= endDate;
+      date.setDate(date.getDate() + 1)
+    ) {
+      const key = toLocalDateKey(date);
+      days.push(
+        <DayComponent
+          key={date.toString()}
+          date={new Date(date)}
+          count={countsByDate.get(key) || 0}
+          hasParent={parentDates.has(key)}
+          scrollToDate={scrollToDate}
+          selectWritingDate={selectWritingDate}
+        />
+      );
     }
-  };
 
-  return (
-    <div className={styles.week}>
-      <div className={styles.text}>
-        {monthName.substring(0, 3)} {year}
+    const weekOfMonthText = () => {
+      switch (weekOfMonth) {
+        case 1:
+          return '1st week';
+          break;
+        case 2:
+          return '2nd week';
+          break;
+        case 3:
+          return '3rd week';
+          break;
+        case 4:
+          return '4th week';
+          break;
+        default:
+          return '';
+      }
+    };
+
+    return (
+      <div className={styles.week}>
+        <div className={styles.text}>
+          {monthName.substring(0, 3)} {year}
+        </div>
+        {days.reverse()}
+        <div className={styles.line}></div>
       </div>
-      {days.reverse()}
-      <div className={styles.line}></div>
-    </div>
-  );
-});
+    );
+  }
+);
 
 const Timeline = memo(() => {
   const scrollRef = useRef(null);
   const scrubRef = useRef(null);
   const { index } = useIndexContext();
-  const { visibleIndex, scrollToIndex, closestDate, setClosestDate } =
-    useTimelineContext();
+  const {
+    visibleIndex,
+    scrollToIndex,
+    closestDate,
+    setClosestDate,
+    selectWritingDate,
+  } = useTimelineContext();
   const [parentEntries, setParentEntries] = useState([]);
   const [oldestDate, setOldestDate] = useState(new Date());
+  const [weeksToRender, setWeeksToRender] = useState(INITIAL_WEEKS);
+  const lastAppendRef = useRef(0);
+
+  // Count entries once per index change instead of walking the whole index
+  // for every single day rendered by the timeline.
+  const { countsByDate, parentDates } = useMemo(() => {
+    const counts = new Map();
+    const parents = new Set();
+    for (const [, metadata] of index) {
+      try {
+        const key = toLocalDateKey(new Date(metadata.createdAt));
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!metadata.isReply) parents.add(key);
+      } catch (error) {}
+    }
+    return { countsByDate: counts, parentDates: parents };
+  }, [index]);
 
   //  Extract parent entries
   useEffect(() => {
@@ -169,6 +209,20 @@ const Timeline = memo(() => {
 
     setParentEntries(onlyParentEntries);
   }, [index]);
+
+  // Keep the oldest entry (plus some breathing room) inside the rendered
+  // range. The 1900 lower bound is the only ceiling; scrolling extends it
+  // further back on demand.
+  useEffect(() => {
+    const daysBack = Math.max(
+      0,
+      Math.ceil((Date.now() - oldestDate.getTime()) / (24 * 60 * 60 * 1000))
+    );
+    const weeksNeeded = Math.ceil(daysBack / 7) + WEEKS_PADDING;
+    setWeeksToRender((current) =>
+      Math.max(current, Math.min(weeksNeeded, MAX_WEEKS))
+    );
+  }, [oldestDate]);
 
   // Identify most recent entry and it's date
   // This is for placing the scroller at the right position
@@ -206,46 +260,43 @@ const Timeline = memo(() => {
     [parentEntries]
   );
 
-  const getWeeks = useCallback(() => {
-    let weeks = [];
-    let now = new Date();
-    now.setHours(0, 0, 0, 0);
+  // Extend the rendered range while the user keeps scrolling towards older
+  // weeks. Batches are limited by the 1900 lower bound in buildWeeks.
+  const handleScroll = useCallback((event) => {
+    const el = event.currentTarget;
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return;
+    // Smooth programmatic scrolling can fire many scroll events in a row.
+    const t = Date.now();
+    if (t - lastAppendRef.current < 150) return;
+    lastAppendRef.current = t;
+    setWeeksToRender((count) => Math.min(count + WEEKS_PER_BATCH, MAX_WEEKS));
+  }, []);
 
-    let weekEnd = new Date(now);
+  // Same week layout as before (Monday-boundary weeks, newest first), just
+  // generated in batches instead of stopping 40 days past the oldest entry.
+  const createWeeks = useCallback(
+    () =>
+      buildWeeks(weeksToRender).map((week, index) => (
+        <WeekComponent
+          key={index}
+          startDate={week.start}
+          endDate={week.end}
+          countsByDate={countsByDate}
+          parentDates={parentDates}
+          scrollToDate={scrollToDate}
+          selectWritingDate={selectWritingDate}
+        />
+      )),
+    [
+      weeksToRender,
+      countsByDate,
+      parentDates,
+      scrollToDate,
+      selectWritingDate,
+    ]
+  );
 
-    while (now.getDay() !== 1) {
-      now.setDate(now.getDate() - 1);
-    }
-
-    let weekStart = new Date(now);
-    weeks.push({ start: weekStart, end: weekEnd });
-
-    // Adding empty days to
-    let oldestDatePadded = new Date(oldestDate);
-    oldestDatePadded.setDate(oldestDatePadded.getDate() - 40);
-
-    while (weekStart > oldestDatePadded) {
-      weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekEnd.getDate() - 1);
-      weekStart = new Date(weekEnd);
-      weekStart.setDate(weekStart.getDate() - 6);
-      weeks.push({ start: new Date(weekStart), end: new Date(weekEnd) });
-    }
-
-    return weeks;
-  }, [oldestDate]);
-
-  const createWeeks = () =>
-    getWeeks().map((week, index) => (
-      <WeekComponent
-        key={index}
-        startDate={week.start}
-        endDate={week.end}
-        scrollToDate={scrollToDate}
-      />
-    ));
-
-  let weeks = useMemo(createWeeks, [parentEntries.length]);
+  let weeks = useMemo(createWeeks, [createWeeks]);
 
   useEffect(() => {
     if (!scrubRef.current) return;
@@ -274,7 +325,11 @@ const Timeline = memo(() => {
   }, [closestDate]);
 
   return (
-    <div ref={scrollRef} className={styles.timeline}>
+    <div
+      ref={scrollRef}
+      className={styles.timeline}
+      onScroll={handleScroll}
+    >
       {weeks}
       <div ref={scrubRef} className={styles.scrubber}></div>
     </div>

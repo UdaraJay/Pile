@@ -67,12 +67,15 @@ function usePost(
   }, [path]);
 
   const savePost = useCallback(
-    async (dataOverrides) => {
+    async (dataOverrides, postDate = null) => {
       console.time('post-time');
 
+      // postDate is the moment the entry belongs to. When null it is "at
+      // this moment", which is the app's original behaviour.
+      const targetDate = postDate ? new Date(postDate) : new Date();
       const saveToPath = path
         ? path
-        : fileOperations.getFilePathForNewPost(currentPile.path);
+        : fileOperations.getFilePathForNewPost(currentPile.path, targetDate);
       const directoryPath = fileOperations.getDirectoryPath(saveToPath);
       const now = new Date().toISOString();
       const content = post.content;
@@ -80,7 +83,7 @@ function usePost(
         ...post.data,
         isAI: post.data.isAI === true ? post.data.isAI : isAI,
         isReply: post.data.createdAt ? post.data.isReply : isReply,
-        createdAt: post.data.createdAt ?? now,
+        createdAt: post.data.createdAt ?? targetDate.toISOString(),
         updatedAt: now,
         ...dataOverrides,
       };
@@ -103,7 +106,10 @@ function usePost(
           ''
         );
         prependIndex(postRelativePath, data); // Add the file to the index
-        addIndex(postRelativePath, parentPostPath); // Add the file to the index
+        await addIndex(postRelativePath, parentPostPath); // Add the file to the index
+        // The main-process index is sorted by createdAt; pull it back so a
+        // backdated entry lands in its place instead of jumping on reload.
+        await refreshIndex();
         window.electron.ipc.invoke('tags-sync', saveToPath); // Sync tags
         console.timeEnd('post-time');
       } catch (error) {

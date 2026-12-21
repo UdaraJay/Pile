@@ -13,14 +13,19 @@
 }
 
 .now {
-  position: absolute;
-  top: 12px;
-  right: 0px;
+  position: relative;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: fit-content;
+  margin-left: auto;
+  margin-top: -3px;
+  margin-bottom: 6px;
+  padding: 3px 5px;
   color: var(--secondary);
   font-size: 0.9em;
-  margin-top: -3px;
-  padding: 3px 5px;
   transition: all ease-in-out 120ms;
   border-radius: 6px;
   user-select: none;
@@ -35,6 +40,57 @@
   &:active {
     cursor: pointer;
     background: var(--bg-tertiary);
+  }
+
+  &.active {
+    color: var(--base-red);
+    background: var(--bg-secondary);
+  }
+
+  .label {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .back {
+    border: none;
+    background: transparent;
+    color: var(--secondary);
+    font-size: 0.85em;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--primary);
+      background: var(--bg-tertiary);
+    }
+  }
+}
+
+.picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0px;
+  z-index: 4;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+
+  input {
+    background: var(--bg-secondary);
+    color: var(--primary);
+    border: none;
+    outline: none;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.9em;
   }
 }
 

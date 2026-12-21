@@ -10,6 +10,7 @@ import {
   detachFromPostCreator,
   setHighlightCreator,
 } from './usePostHelpers';
+import deleteReplyTree from './deleteReplyTree';
 
 const highlightColors = [
   'var(--border)',
@@ -152,10 +153,28 @@ function usePost(
       await reloadParentPost();
     }
 
+    // Deleting a post also deletes its reply thread; otherwise the reply files
+    // stay behind with no parent to display or delete them from.
+    if (post.data.replies?.length) {
+      await deleteReplyTree(post.data.replies, {
+        getCurrentPilePath,
+        getPost,
+        deleteFile: fileOperations.deleteFile,
+        removeIndex,
+      });
+    }
+
     // delete file and remove from index
     await fileOperations.deleteFile(fullPostPath);
     removeIndex(postPath);
-  }, [postPath, reloadParentPost, parentPostPath, post]);
+  }, [
+    postPath,
+    reloadParentPost,
+    parentPostPath,
+    post,
+    getCurrentPilePath,
+    removeIndex,
+  ]);
 
   const postActions = useMemo(
     () => ({

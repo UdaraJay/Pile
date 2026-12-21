@@ -1,4 +1,5 @@
 import {
+  buildTimelineEntryIndexes,
   buildWeeks,
   MIN_TIMELINE_YEAR,
 } from 'renderer/pages/Pile/Sidebar/Timeline/weeks';
@@ -48,6 +49,36 @@ describe('timeline date range', () => {
     expect(weeks[weeks.length - 1].start.getFullYear()).toBeGreaterThanOrEqual(
       MIN_TIMELINE_YEAR,
     );
+  });
+});
+
+describe('timeline entry dots', () => {
+  it('ignores replies so orphaned replies do not create dots', () => {
+    const index = new Map([
+      [
+        'parent',
+        {
+          createdAt: new Date(2026, 11, 22, 1, 44).toISOString(),
+          isReply: false,
+        },
+      ],
+      [
+        'orphaned-ai-reply',
+        {
+          createdAt: new Date(2026, 11, 21, 15, 57).toISOString(),
+          isReply: true,
+        },
+      ],
+    ]);
+
+    const { countsByDate, parentDates } = buildTimelineEntryIndexes(
+      index,
+      toLocalDateKey,
+    );
+
+    expect(countsByDate.get('2026-12-22')).toBe(1);
+    expect(countsByDate.has('2026-12-21')).toBe(false);
+    expect(parentDates.has('2026-12-21')).toBe(false);
   });
 });
 

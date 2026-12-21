@@ -13,7 +13,11 @@ import {
 } from 'renderer/context/TimelineContext';
 import { useIndexContext } from 'renderer/context/IndexContext';
 import { PlusIcon } from 'renderer/icons';
-import { buildWeeks, MIN_TIMELINE_YEAR } from './weeks';
+import {
+  buildWeeks,
+  buildTimelineEntryIndexes,
+  MIN_TIMELINE_YEAR,
+} from './weeks';
 
 const INITIAL_WEEKS = 12;
 const WEEKS_PER_BATCH = 12;
@@ -181,18 +185,10 @@ const Timeline = memo(() => {
 
   // Count entries once per index change instead of walking the whole index
   // for every single day rendered by the timeline.
-  const { countsByDate, parentDates } = useMemo(() => {
-    const counts = new Map();
-    const parents = new Set();
-    for (const [, metadata] of index) {
-      try {
-        const key = toLocalDateKey(new Date(metadata.createdAt));
-        counts.set(key, (counts.get(key) || 0) + 1);
-        if (!metadata.isReply) parents.add(key);
-      } catch (error) {}
-    }
-    return { countsByDate: counts, parentDates: parents };
-  }, [index]);
+  const { countsByDate, parentDates } = useMemo(
+    () => buildTimelineEntryIndexes(index, toLocalDateKey),
+    [index],
+  );
 
   //  Extract parent entries
   useEffect(() => {

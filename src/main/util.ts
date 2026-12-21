@@ -1,5 +1,5 @@
 /* eslint import/prefer-default-export: off */
-import { URL } from 'url';
+import { URL, pathToFileURL } from 'url';
 import path from 'path';
 const fs = require('fs');
 const readdir = fs.promises.readdir;
@@ -12,7 +12,11 @@ export function resolveHtmlPath(htmlFileName: string) {
     url.pathname = htmlFileName;
     return url.href;
   }
-  return `file://${path.resolve(__dirname, '../renderer/', htmlFileName)}`;
+  // A raw `file://` + Windows backslash path is not a valid file URL (and
+  // breaks on non-ASCII paths), so the renderer never finishes loading.
+  return pathToFileURL(
+    path.resolve(__dirname, '../renderer/', htmlFileName)
+  ).toString();
 }
 
 export function convertHTMLToPlainText(html: string) {

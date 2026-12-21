@@ -95,15 +95,24 @@ const createWindow = async () => {
 
   mainWindow.loadURL(resolveHtmlPath('index.html'));
 
-  mainWindow.on('ready-to-show', () => {
-    if (!mainWindow) {
-      throw new Error('"mainWindow" is not defined');
-    }
+  let hasBeenShown = false;
+  const showWindow = () => {
+    if (!mainWindow || hasBeenShown) return;
+    hasBeenShown = true;
     if (process.env.START_MINIMIZED) {
       mainWindow.minimize();
     } else {
       mainWindow.show();
     }
+  };
+
+  mainWindow.on('ready-to-show', showWindow);
+
+  // `ready-to-show` depends on the compositor producing a first frame. On
+  // systems where that never happens (e.g. GPU process failures) the window
+  // would stay hidden forever, so fall back once the page has loaded.
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(showWindow, 500);
   });
 
   mainWindow.on('closed', () => {
